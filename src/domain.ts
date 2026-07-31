@@ -29,6 +29,7 @@ export type BoardState = {
   orderByLane: Record<LaneId, string[]>;
   preferencesByUser: Record<string, string[]>;
   hydratedUsers: string[];
+  loadingPreferenceUsers: string[];
 };
 
 export const initialBoardState: BoardState = {
@@ -41,6 +42,7 @@ export const initialBoardState: BoardState = {
   },
   preferencesByUser: {},
   hydratedUsers: [],
+  loadingPreferenceUsers: [],
 };
 
 export function moveUser(
@@ -104,6 +106,18 @@ export function removePreference(state: BoardState, userId: string, foodId: stri
       ...state.preferencesByUser,
       [userId]: (state.preferencesByUser[userId] ?? []).filter((id) => id !== foodId),
     },
+  };
+}
+
+export function setPreferenceLoading(
+  state: BoardState,
+  userId: string,
+  loading: boolean,
+): BoardState {
+  const withoutUser = state.loadingPreferenceUsers.filter((id) => id !== userId);
+  return {
+    ...state,
+    loadingPreferenceUsers: loading ? [...withoutUser, userId] : withoutUser,
   };
 }
 

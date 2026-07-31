@@ -1,21 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  hydratePreferences,
-  initialBoardState,
-  type BoardState,
-  type DropTarget,
-} from '../domain';
+import { startTransition, useCallback, useMemo, useState } from 'react';
+import { hydratePreferences, initialBoardState, type BoardState, type DropTarget } from '../domain';
 import { persistPreference } from '../api';
 import {
-  createAddFoodCommand,
-  createMoveCommand,
-  createRemoveFoodCommand,
-  redoCommand,
-  runCommand,
-  serializedCommandBytes,
-  undoCommand,
-  type CommandTimeline,
-} from './commandHistory';
+  BoardEvents,
+  abortTransaction,
+  beginTransaction,
+  commitSingleEvent,
+  commitTransaction,
+  createEventStore,
+  eventStoreBytes,
+  getEventsByTransactionId,
+  redoEventTransaction,
+  stageEvent,
+  undoEventTransaction,
+  updateBaseSnapshot,
+  type EventStore,
+} from './eventStore';
 
 export type HistoryDebug = {
   strategy: string;
@@ -39,80 +39,108 @@ export type BoardController = {
   debug: HistoryDebug;
 };
 
-const commandId = () => `cmd-${crypto.randomUUID().slice(0, 8)}`;
+const transactionId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 
 export function useHistory(): BoardController {
-  const [timeline, setTimeline] = useState<CommandTimeline>({
-    present: initialBoardState,
-    past: [],
-    future: [],
-  });
-  const [pendingCommandIds, setPendingCommandIds] = useState<string[]>([]);
-  const [raceMessage, setRaceMessage] = useState('No overlap observed yet.');
-  const timelineRef = useRef(timeline);
-
-  useEffect(() => {
-    timelineRef.current = timeline;
-  }, [timeline]);
+  const [store, setStore] = useState<EventStore>(() => createEventStore(initialBoardState, 8));
 
   const move = useCallback((userId: string, target: DropTarget, targetIndex?: number) => {
-    setTimeline((current) =>
-      runCommand(current, createMoveCommand(current.present, commandId(), userId, target, targetIndex)),
-    );
+    const txId = transactionId('move');
+    setStore((current) => commitSingleEvent(
+      current,
+      BoardEvents.userMoved.create({
+        title: `Move ${userId} to ${target}`,
+        transactionId: txId,
+        snapshot: { userId, target, targetIndex },
+      }),
+    ));
   }, []);
 
   const hydrate = useCallback((userId: string, foodIds: string[]) => {
-    setTimeline((current) => ({
-      ...current,
-      present: hydratePreferences(current.present, userId, foodIds),
-    }));
+    // Query hydration is infrastructure, not a user intent. Fold it into the
+    // checkpoint and rebuild the tracked semantic events on top.
+    setStore((current) =>
+      updateBaseSnapshot(current, (base) => hydratePreferences(base, userId, foodIds)),
+    );
   }, []);
 
   const addFood = useCallback(async (userId: string, foodId: string) => {
-    const id = commandId();
-    const command = createAddFoodCommand(id, userId, foodId);
-    setTimeline((current) => runCommand(current, command));
-    setPendingCommandIds((current) => [...current, id]);
-    await persistPreference(userId, foodId);
-    setPendingCommandIds((current) => current.filter((candidate) => candidate !== id));
-    if (!timelineRef.current.past.some((candidate) => candidate.id === id)) {
-      setRaceMessage(`⚠ ${id} completed after its UI command was undone.`);
+    const txId = transactionId('preference');
+    setStore((current) => stageEvent(
+      beginTransaction(current, txId, `Apply ${foodId} for ${userId}`),
+      BoardEvents.preferenceLoadingChanged.create({
+        title: 'Preference request started',
+        transactionId: txId,
+        snapshot: { userId, loading: true },
+      }),
+    ));
+
+    try {
+      await persistPreference(userId, foodId);
+      // React currently loses transition context after an await. Re-enter a
+      // transition so the committed value replaces useOptimistic cleanly.
+      startTransition(() => {
+        setStore((current) => {
+          let next = stageEvent(current, BoardEvents.preferenceAdded.create({
+            title: `Add ${foodId}`,
+            transactionId: txId,
+            snapshot: { userId, foodId },
+          }));
+          next = stageEvent(next, BoardEvents.preferenceLoadingChanged.create({
+            title: 'Preference request settled',
+            transactionId: txId,
+            snapshot: { userId, loading: false },
+          }));
+          return commitTransaction(next, txId);
+        });
+      });
+    } catch (error) {
+      startTransition(() => {
+        setStore((current) => abortTransaction(current, txId));
+      });
+      throw error;
     }
   }, []);
 
   const removeFood = useCallback((userId: string, foodId: string) => {
-    setTimeline((current) => runCommand(current, createRemoveFoodCommand(commandId(), userId, foodId)));
+    const txId = transactionId('remove-preference');
+    setStore((current) => commitSingleEvent(
+      current,
+      BoardEvents.preferenceRemoved.create({
+        title: `Remove ${foodId} for ${userId}`,
+        transactionId: txId,
+        snapshot: { userId, foodId },
+      }),
+    ));
   }, []);
 
-  const undo = useCallback(() => {
-    if (pendingCommandIds.length > 0) {
-      setRaceMessage(`⚠ Undo ran while ${pendingCommandIds.length} request(s) were still in flight.`);
-    }
-    setTimeline(undoCommand);
-  }, [pendingCommandIds.length]);
-
-  const storedBytes = useMemo(() => serializedCommandBytes(timeline), [timeline]);
+  const latest = store.history.at(-1);
+  const latestEvents = latest ? getEventsByTransactionId(store, latest.transactionId) : [];
+  const pendingCount = Object.keys(store.stagedTransactions).length;
+  const storedBytes = useMemo(() => eventStoreBytes(store), [store]);
 
   return {
-    state: timeline.present,
+    state: store.present,
     move,
     hydrate,
     addFood,
     removeFood,
-    undo,
-    redo: () => setTimeline(redoCommand),
-    canUndo: timeline.past.length > 0,
-    canRedo: timeline.future.length > 0,
+    undo: () => setStore(undoEventTransaction),
+    redo: () => setStore(redoEventTransaction),
+    canUndo: store.history.length > 0,
+    canRedo: store.redoStack.length > 0,
     debug: {
-      strategy: '04 · Command pattern',
-      headline: `${pendingCommandIds.length} command request(s) in flight`,
+      strategy: '05 · Transactional events',
+      headline: pendingCount > 0 ? `${pendingCount} atomic transaction(s) staging` : 'Checkpoint + forward replay',
       details: [
-        raceMessage,
-        'Try: add a food, immediately Undo, then wait for the request.',
-        'JSON drops execute/undo functions; closures also retain runtime values.',
+        latest
+          ? `${latest.title}: ${latestEvents.length} event(s), one undo step.`
+          : 'Events carry intent, a transaction ID, and a serializable snapshot.',
+        `${store.compactedTransactions} old transaction(s) folded into the rolling checkpoint.`,
+        'Loading phases are staged; committed state publishes once after the group completes.',
       ],
-      historyDepth: timeline.past.length,
-      redoDepth: timeline.future.length,
+      historyDepth: store.history.length,
+      redoDepth: store.redoStack.length,
       storedBytes,
     },
   };

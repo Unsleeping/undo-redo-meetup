@@ -1,6 +1,6 @@
 # Palate Board — an Undo/Redo Architecture Lab
 
-This branch is **04 · Command pattern**: each user operation carries both `execute()` and `undo()` behavior.
+This branch is **05 · Transactional events**: semantic, forward-only replay from a rolling checkpoint.
 
 ## Demo domain
 
@@ -9,7 +9,9 @@ This branch is **04 · Command pattern**: each user operation carries both `exec
 - Expand a card to load its food preferences through TanStack Query.
 - Add a preference. React 19 `startTransition` keeps an optimistic chip visible while the simulated request runs.
 
-Commands restore semantic names and explicit control. They also introduce inverse logic, closure capture, replay against evolving state, and an async race: add a food, Undo before the request settles, then watch the request finish after its command left history.
+Events carry a title, kind, transaction ID, and serializable snapshot. Static event definitions provide `execute(state, snapshot)`; handlers are closure-free. Undo removes one transaction and rebuilds from `baseSnapshot + remaining history`. When the bounded window overflows, its oldest group is folded into the rolling checkpoint.
+
+Preference application demonstrates async grouping: loading-on, preference-added, and loading-off events are staged under a transaction ID assigned when the click begins. The UI uses a React 19 transition for the optimistic chip, while committed board state is published once after the full group finishes. Overlapping requests keep their own identities.
 
 ## Run
 
@@ -27,7 +29,7 @@ npm run build
 
 ## Live-coding checkpoint
 
-Open `src/history/commandHistory.ts`. Live-code a command with `execute` and `undo`, then ask how many inverse paths the product must own and test. Show that `JSON.stringify(command)` drops both functions. In the UI, add a food and immediately Undo to trigger the race warning.
+Open `src/history/eventStore.ts`. Live-code `createEventType`, `stageEvent`, and `commitTransaction`. Then show `getEventsByTransactionId`, `undoEventTransaction`, and the compaction loop. In the UI, start preference updates on two cards quickly: each stages independently, publishes atomically, and becomes one undo unit.
 
 Branch sequence:
 
