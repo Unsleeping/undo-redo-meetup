@@ -16,15 +16,15 @@ Preference application demonstrates async grouping: loading-on, preference-added
 ## Run
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Tests and production build:
 
 ```bash
-npm test
-npm run build
+pnpm test
+pnpm build
 ```
 
 ## Live-coding checkpoint
@@ -38,3 +38,10 @@ Branch sequence:
 3. `03-immer-patches`
 4. `04-command-pattern`
 5. `05-transactional-events`
+
+## Talk materials
+
+- [`docs/MEETUP.md`](docs/MEETUP.md) — title options, abstracts, audience, comparison, and timed 30-minute arc.
+- [`docs/LIVE_CODING.md`](docs/LIVE_CODING.md) — exact branch switches, demo gestures, code focus, transitions, and recovery plan.
+- [`docs/SPEAKER_NOTES.md`](docs/SPEAKER_NOTES.md) — complete notes for a 14-slide, 30-minute talk.
+- [`docs/GAMMA_PROMPT.md`](docs/GAMMA_PROMPT.md) — copy/paste prompt for Gamma.app with slide content and notes.
