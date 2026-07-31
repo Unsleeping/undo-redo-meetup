@@ -10,12 +10,13 @@ import {
 } from '../domain';
 import { persistPreference } from '../api';
 import {
-  recordSnapshot,
-  redoSnapshot,
-  snapshotStorageBytes,
-  undoSnapshot,
-  type SnapshotTimeline,
-} from './snapshotHistory';
+  latestPatchPaths,
+  patchStorageBytes,
+  recordPatches,
+  redoPatches,
+  undoPatches,
+  type PatchTimeline,
+} from './patchHistory';
 
 export type HistoryDebug = {
   strategy: string;
@@ -40,48 +41,42 @@ export type BoardController = {
 };
 
 export function useHistory(): BoardController {
-  const [timeline, setTimeline] = useState<SnapshotTimeline>({
+  const [timeline, setTimeline] = useState<PatchTimeline>({
     present: initialBoardState,
     past: [],
     future: [],
   });
 
   const record = useCallback((title: string, mutate: (state: BoardState) => BoardState) => {
-    setTimeline((current) => recordSnapshot(current, title, mutate));
+    setTimeline((current) => recordPatches(current, title, mutate));
   }, []);
 
   const move = useCallback((userId: string, target: DropTarget, targetIndex?: number) => {
-    record(`Move ${userId} to ${target}`, (current) => moveUser(current, userId, target, targetIndex));
+    record(`Move ${userId}`, (current) => moveUser(current, userId, target, targetIndex));
   }, [record]);
 
   const hydrate = useCallback((userId: string, foodIds: string[]) => {
-    // Query hydration is an internal mutation, so it does not create an undo step.
-    // It still becomes part of every later full-state snapshot.
-    setTimeline((current) => ({
-      ...current,
-      present: hydratePreferences(current.present, userId, foodIds),
-    }));
-  }, []);
+    // Automatic patch capture sees a store mutation, not an internal query phase.
+    // Opening an accordion therefore creates an accidental undo entry.
+    record(`Internal: hydrate ${userId}`, (current) => hydratePreferences(current, userId, foodIds));
+  }, [record]);
 
   const addFood = useCallback(async (userId: string, foodId: string) => {
-    record(`Add ${foodId} for ${userId}`, (current) => addPreference(current, userId, foodId));
+    record(`Optimistic: add ${foodId}`, (current) => addPreference(current, userId, foodId));
     try {
       await persistPreference(userId, foodId);
     } catch (error) {
-      setTimeline((current) => ({
-        ...current,
-        present: removePreference(current.present, userId, foodId),
-      }));
+      record(`Internal: rollback ${foodId}`, (current) => removePreference(current, userId, foodId));
       throw error;
     }
   }, [record]);
 
   const removeFood = useCallback((userId: string, foodId: string) => {
-    record(`Remove ${foodId} for ${userId}`, (current) => removePreference(current, userId, foodId));
+    record(`Remove ${foodId}`, (current) => removePreference(current, userId, foodId));
   }, [record]);
 
-  const storedBytes = useMemo(() => snapshotStorageBytes(timeline), [timeline]);
-  const projectedGraphMegabytes = timeline.past.length * 5;
+  const storedBytes = useMemo(() => patchStorageBytes(timeline), [timeline]);
+  const paths = latestPatchPaths(timeline);
 
   return {
     state: timeline.present,
@@ -89,17 +84,17 @@ export function useHistory(): BoardController {
     hydrate,
     addFood,
     removeFood,
-    undo: () => setTimeline(undoSnapshot),
-    redo: () => setTimeline(redoSnapshot),
+    undo: () => setTimeline(undoPatches),
+    redo: () => setTimeline(redoPatches),
     canUndo: timeline.past.length > 0,
     canRedo: timeline.future.length > 0,
     debug: {
-      strategy: '02 · Full snapshots',
-      headline: 'Memento is wonderfully simple',
+      strategy: '03 · Immer patches',
+      headline: 'Smaller history, wrong language',
       details: [
-        'Every gesture stores the entire previous board.',
-        `If this were a 5 MB graph, this depth would retain ~${projectedGraphMegabytes} MB.`,
-        'Runtime-only and internal query state also leaks into the snapshot boundary.',
+        paths.length ? `Latest structural paths: ${paths.join(', ')}` : 'Make a move to inspect its JSON paths.',
+        'Opening an accordion becomes undoable because hydration mutates state.',
+        'Patches describe structure—not which changes form one user intent.',
       ],
       historyDepth: timeline.past.length,
       redoDepth: timeline.future.length,

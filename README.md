@@ -1,6 +1,6 @@
 # Palate Board — an Undo/Redo Architecture Lab
 
-This branch is **02 · Full snapshots**: the Memento pattern in its most direct form.
+This branch is **03 · Immer patches**: less storage, but history is still expressed as structural mutations.
 
 ## Demo domain
 
@@ -9,7 +9,7 @@ This branch is **02 · Full snapshots**: the Memento pattern in its most direct 
 - Expand a card to load its food preferences through TanStack Query.
 - Add a preference. React 19 `startTransition` keeps an optimistic chip visible while the simulated request runs.
 
-Every tracked gesture stores the complete previous `BoardState`. Undo and redo are almost trivial, but the History Inspector exposes the storage growth and projects the same depth onto a 5 MB graph state.
+`produceWithPatches` stores forward and inverse JSON-like patches. The payload is compact, but opening a preference accordion creates an undo entry because query hydration changed store structure. The patch knows `/preferencesByUser/maya`; it does not know “Maya explored her palate.”
 
 ## Run
 
@@ -27,7 +27,7 @@ npm run build
 
 ## Live-coding checkpoint
 
-Open `src/history/snapshotHistory.ts`. Live-code `recordSnapshot`, `undoSnapshot`, and `redoSnapshot`, then make 10–20 moves and use the storage projection to ask whether a full lineage graph belongs in every history entry.
+Open `src/history/patchHistory.ts`. Live-code the `produceWithPatches` call, then expand a user card and point out that an internal load just polluted user-visible history. Compact storage did not define the correct undo unit.
 
 Branch sequence:
 
