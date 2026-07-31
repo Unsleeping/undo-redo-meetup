@@ -1,22 +1,21 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  addPreference,
   hydratePreferences,
   initialBoardState,
-  moveUser,
-  removePreference,
   type BoardState,
   type DropTarget,
 } from '../domain';
 import { persistPreference } from '../api';
 import {
-  latestPatchPaths,
-  patchStorageBytes,
-  recordPatches,
-  redoPatches,
-  undoPatches,
-  type PatchTimeline,
-} from './patchHistory';
+  createAddFoodCommand,
+  createMoveCommand,
+  createRemoveFoodCommand,
+  redoCommand,
+  runCommand,
+  serializedCommandBytes,
+  undoCommand,
+  type CommandTimeline,
+} from './commandHistory';
 
 export type HistoryDebug = {
   strategy: string;
@@ -40,43 +39,59 @@ export type BoardController = {
   debug: HistoryDebug;
 };
 
+const commandId = () => `cmd-${crypto.randomUUID().slice(0, 8)}`;
+
 export function useHistory(): BoardController {
-  const [timeline, setTimeline] = useState<PatchTimeline>({
+  const [timeline, setTimeline] = useState<CommandTimeline>({
     present: initialBoardState,
     past: [],
     future: [],
   });
+  const [pendingCommandIds, setPendingCommandIds] = useState<string[]>([]);
+  const [raceMessage, setRaceMessage] = useState('No overlap observed yet.');
+  const timelineRef = useRef(timeline);
 
-  const record = useCallback((title: string, mutate: (state: BoardState) => BoardState) => {
-    setTimeline((current) => recordPatches(current, title, mutate));
-  }, []);
+  useEffect(() => {
+    timelineRef.current = timeline;
+  }, [timeline]);
 
   const move = useCallback((userId: string, target: DropTarget, targetIndex?: number) => {
-    record(`Move ${userId}`, (current) => moveUser(current, userId, target, targetIndex));
-  }, [record]);
+    setTimeline((current) =>
+      runCommand(current, createMoveCommand(current.present, commandId(), userId, target, targetIndex)),
+    );
+  }, []);
 
   const hydrate = useCallback((userId: string, foodIds: string[]) => {
-    // Automatic patch capture sees a store mutation, not an internal query phase.
-    // Opening an accordion therefore creates an accidental undo entry.
-    record(`Internal: hydrate ${userId}`, (current) => hydratePreferences(current, userId, foodIds));
-  }, [record]);
+    setTimeline((current) => ({
+      ...current,
+      present: hydratePreferences(current.present, userId, foodIds),
+    }));
+  }, []);
 
   const addFood = useCallback(async (userId: string, foodId: string) => {
-    record(`Optimistic: add ${foodId}`, (current) => addPreference(current, userId, foodId));
-    try {
-      await persistPreference(userId, foodId);
-    } catch (error) {
-      record(`Internal: rollback ${foodId}`, (current) => removePreference(current, userId, foodId));
-      throw error;
+    const id = commandId();
+    const command = createAddFoodCommand(id, userId, foodId);
+    setTimeline((current) => runCommand(current, command));
+    setPendingCommandIds((current) => [...current, id]);
+    await persistPreference(userId, foodId);
+    setPendingCommandIds((current) => current.filter((candidate) => candidate !== id));
+    if (!timelineRef.current.past.some((candidate) => candidate.id === id)) {
+      setRaceMessage(`⚠ ${id} completed after its UI command was undone.`);
     }
-  }, [record]);
+  }, []);
 
   const removeFood = useCallback((userId: string, foodId: string) => {
-    record(`Remove ${foodId}`, (current) => removePreference(current, userId, foodId));
-  }, [record]);
+    setTimeline((current) => runCommand(current, createRemoveFoodCommand(commandId(), userId, foodId)));
+  }, []);
 
-  const storedBytes = useMemo(() => patchStorageBytes(timeline), [timeline]);
-  const paths = latestPatchPaths(timeline);
+  const undo = useCallback(() => {
+    if (pendingCommandIds.length > 0) {
+      setRaceMessage(`⚠ Undo ran while ${pendingCommandIds.length} request(s) were still in flight.`);
+    }
+    setTimeline(undoCommand);
+  }, [pendingCommandIds.length]);
+
+  const storedBytes = useMemo(() => serializedCommandBytes(timeline), [timeline]);
 
   return {
     state: timeline.present,
@@ -84,17 +99,17 @@ export function useHistory(): BoardController {
     hydrate,
     addFood,
     removeFood,
-    undo: () => setTimeline(undoPatches),
-    redo: () => setTimeline(redoPatches),
+    undo,
+    redo: () => setTimeline(redoCommand),
     canUndo: timeline.past.length > 0,
     canRedo: timeline.future.length > 0,
     debug: {
-      strategy: '03 · Immer patches',
-      headline: 'Smaller history, wrong language',
+      strategy: '04 · Command pattern',
+      headline: `${pendingCommandIds.length} command request(s) in flight`,
       details: [
-        paths.length ? `Latest structural paths: ${paths.join(', ')}` : 'Make a move to inspect its JSON paths.',
-        'Opening an accordion becomes undoable because hydration mutates state.',
-        'Patches describe structure—not which changes form one user intent.',
+        raceMessage,
+        'Try: add a food, immediately Undo, then wait for the request.',
+        'JSON drops execute/undo functions; closures also retain runtime values.',
       ],
       historyDepth: timeline.past.length,
       redoDepth: timeline.future.length,

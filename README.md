@@ -1,6 +1,6 @@
 # Palate Board — an Undo/Redo Architecture Lab
 
-This branch is **03 · Immer patches**: less storage, but history is still expressed as structural mutations.
+This branch is **04 · Command pattern**: each user operation carries both `execute()` and `undo()` behavior.
 
 ## Demo domain
 
@@ -9,7 +9,7 @@ This branch is **03 · Immer patches**: less storage, but history is still expre
 - Expand a card to load its food preferences through TanStack Query.
 - Add a preference. React 19 `startTransition` keeps an optimistic chip visible while the simulated request runs.
 
-`produceWithPatches` stores forward and inverse JSON-like patches. The payload is compact, but opening a preference accordion creates an undo entry because query hydration changed store structure. The patch knows `/preferencesByUser/maya`; it does not know “Maya explored her palate.”
+Commands restore semantic names and explicit control. They also introduce inverse logic, closure capture, replay against evolving state, and an async race: add a food, Undo before the request settles, then watch the request finish after its command left history.
 
 ## Run
 
@@ -27,7 +27,7 @@ npm run build
 
 ## Live-coding checkpoint
 
-Open `src/history/patchHistory.ts`. Live-code the `produceWithPatches` call, then expand a user card and point out that an internal load just polluted user-visible history. Compact storage did not define the correct undo unit.
+Open `src/history/commandHistory.ts`. Live-code a command with `execute` and `undo`, then ask how many inverse paths the product must own and test. Show that `JSON.stringify(command)` drops both functions. In the UI, add a food and immediately Undo to trigger the race warning.
 
 Branch sequence:
 
