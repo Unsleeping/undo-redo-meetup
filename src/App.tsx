@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useMemo, useOptimistic, useState, useTransition, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -68,7 +68,10 @@ type UserCardProps = {
 
 function UserCard({ user, foods, preferenceIds, onHydrate, onAddFood, onRemoveFood }: UserCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const [optimisticFoodIds, setOptimisticFoodIds] = useState<string[]>([]);
+  const [optimisticPreferenceIds, addOptimisticFoodId] = useOptimistic<string[], string>(
+    preferenceIds,
+    (current, foodId) => [...current, foodId],
+  );
   const [isPending, startTransition] = useTransition();
   const draggable = useDraggable({ id: `drag:${user.id}`, data: { userId: user.id } });
   const droppable = useDroppable({ id: `user:${user.id}`, data: { userId: user.id } });
@@ -82,17 +85,13 @@ function UserCard({ user, foods, preferenceIds, onHydrate, onAddFood, onRemoveFo
     if (preferencesQuery.data) onHydrate(user.id, preferencesQuery.data);
   }, [onHydrate, preferencesQuery.data, user.id]);
 
-  const visiblePreferenceIds = [...new Set([...preferenceIds, ...optimisticFoodIds])];
+  const visiblePreferenceIds = [...new Set(optimisticPreferenceIds)];
   const availableFoods = foods.filter((food) => !visiblePreferenceIds.includes(food.id));
 
   const applyFood = (foodId: string) => {
     startTransition(async () => {
-      setOptimisticFoodIds((current) => [...current, foodId]);
-      try {
-        await onAddFood(user.id, foodId);
-      } finally {
-        setOptimisticFoodIds((current) => current.filter((id) => id !== foodId));
-      }
+      addOptimisticFoodId(foodId);
+      await onAddFood(user.id, foodId);
     });
   };
 
@@ -128,7 +127,7 @@ function UserCard({ user, foods, preferenceIds, onHydrate, onAddFood, onRemoveFo
                 {visiblePreferenceIds.map((foodId) => {
                   const food = foods.find((item) => item.id === foodId);
                   if (!food) return null;
-                  const optimistic = optimisticFoodIds.includes(foodId);
+                  const optimistic = !preferenceIds.includes(foodId);
                   return (
                     <button className={`food-chip food-chip--selected ${optimistic ? 'is-optimistic' : ''}`} key={food.id} onClick={() => onRemoveFood(user.id, food.id)}>
                       {food.emoji} {food.name} <span>×</span>
