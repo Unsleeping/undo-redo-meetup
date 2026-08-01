@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   addPreference,
   hydratePreferences,
@@ -9,6 +9,13 @@ import {
   type DropTarget,
 } from '../domain';
 import { persistPreference } from '../api';
+import {
+  recordSnapshot,
+  redoSnapshot,
+  snapshotStorageBytes,
+  undoSnapshot,
+  type SnapshotTimeline,
+} from './snapshotHistory';
 
 export type HistoryDebug = {
   strategy: string;
@@ -33,51 +40,70 @@ export type BoardController = {
 };
 
 export function useHistory(): BoardController {
-  const [state, setState] = useState(initialBoardState);
+  const [timeline, setTimeline] = useState<SnapshotTimeline>({
+    present: initialBoardState,
+    past: [],
+    future: [],
+  });
 
-  const move = useCallback((userId: string, target: DropTarget, targetIndex?: number) => {
-    setState((current) => moveUser(current, userId, target, targetIndex));
+  const record = useCallback((title: string, mutate: (state: BoardState) => BoardState) => {
+    setTimeline((current) => recordSnapshot(current, title, mutate));
   }, []);
 
+  const move = useCallback((userId: string, target: DropTarget, targetIndex?: number) => {
+    record(`Move ${userId} to ${target}`, (current) => moveUser(current, userId, target, targetIndex));
+  }, [record]);
+
   const hydrate = useCallback((userId: string, foodIds: string[]) => {
-    setState((current) => hydratePreferences(current, userId, foodIds));
+    // Query hydration is an internal mutation, so it does not create an undo step.
+    // It still becomes part of every later full-state snapshot.
+    setTimeline((current) => ({
+      ...current,
+      present: hydratePreferences(current.present, userId, foodIds),
+    }));
   }, []);
 
   const addFood = useCallback(async (userId: string, foodId: string) => {
-    setState((current) => addPreference(current, userId, foodId));
+    record(`Add ${foodId} for ${userId}`, (current) => addPreference(current, userId, foodId));
     try {
       await persistPreference(userId, foodId);
     } catch (error) {
-      setState((current) => removePreference(current, userId, foodId));
+      setTimeline((current) => ({
+        ...current,
+        present: removePreference(current.present, userId, foodId),
+      }));
       throw error;
     }
-  }, []);
+  }, [record]);
 
   const removeFood = useCallback((userId: string, foodId: string) => {
-    setState((current) => removePreference(current, userId, foodId));
-  }, []);
+    record(`Remove ${foodId} for ${userId}`, (current) => removePreference(current, userId, foodId));
+  }, [record]);
+
+  const storedBytes = useMemo(() => snapshotStorageBytes(timeline), [timeline]);
+  const projectedGraphMegabytes = timeline.past.length * 5;
 
   return {
-    state,
+    state: timeline.present,
     move,
     hydrate,
     addFood,
     removeFood,
-    undo: () => undefined,
-    redo: () => undefined,
-    canUndo: false,
-    canRedo: false,
+    undo: () => setTimeline(undoSnapshot),
+    redo: () => setTimeline(redoSnapshot),
+    canUndo: timeline.past.length > 0,
+    canRedo: timeline.future.length > 0,
     debug: {
-      strategy: '01 · Baseline',
-      headline: 'No history layer yet',
+      strategy: '02 · Full snapshots',
+      headline: 'Memento is wonderfully simple',
       details: [
-        'Drag users between lanes.',
-        'Open a card to load food preferences.',
-        'Mutations are optimistic, async, and irreversible.',
+        'Every gesture stores the entire previous board.',
+        `If this were a 5 MB graph, this depth would retain ~${projectedGraphMegabytes} MB.`,
+        'Runtime-only and internal query state also leaks into the snapshot boundary.',
       ],
-      historyDepth: 0,
-      redoDepth: 0,
-      storedBytes: 0,
+      historyDepth: timeline.past.length,
+      redoDepth: timeline.future.length,
+      storedBytes,
     },
   };
 }

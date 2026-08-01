@@ -1,6 +1,6 @@
 # Palate Board — an Undo/Redo Architecture Lab
 
-This branch is **01 · Baseline**: a deliberately asynchronous React 19 dashboard with no undo/redo layer.
+This branch is **02 · Full snapshots**: the Memento pattern in its most direct form.
 
 ## Demo domain
 
@@ -9,7 +9,7 @@ This branch is **01 · Baseline**: a deliberately asynchronous React 19 dashboar
 - Expand a card to load its food preferences through TanStack Query.
 - Add a preference. React 19 `startTransition` keeps an optimistic chip visible while the simulated request runs.
 
-The interesting problem is already present: one user intent crosses UI state, a delayed request, and a final committed state. There is no history yet, so Undo and Redo are disabled.
+Every tracked gesture stores the complete previous `BoardState`. Undo and redo are almost trivial, but the History Inspector exposes the storage growth and projects the same depth onto a 5 MB graph state.
 
 ## Run
 
@@ -27,7 +27,7 @@ npm run build
 
 ## Live-coding checkpoint
 
-Open `src/history/useHistory.ts`. All domain mutations pass through this small adapter. The remaining branches replace that adapter while keeping the same UI and domain.
+Open `src/history/snapshotHistory.ts`. Live-code `recordSnapshot`, `undoSnapshot`, and `redoSnapshot`, then make 10–20 moves and use the storage projection to ask whether a full lineage graph belongs in every history entry.
 
 Branch sequence:
 
