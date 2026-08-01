@@ -4,7 +4,7 @@ This branch is **05 · Transactional events**: semantic, forward-only replay fro
 
 ## Demo domain
 
-- Drag a person from the sidebar into one of four tasting-journey lanes.
+- Drag a person from the sidebar into one of three tasting-journey lanes.
 - Move cards between lanes or back to the sidebar.
 - Expand a card to load its food preferences through TanStack Query.
 - Add a preference. React 19 `startTransition` keeps an optimistic chip visible while the simulated request runs.

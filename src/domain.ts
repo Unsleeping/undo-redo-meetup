@@ -1,6 +1,5 @@
 export const lanes = [
   { id: 'curious', label: 'Curious', accent: '#5f72ff', note: 'Ideas worth exploring' },
-  { id: 'planning', label: 'Planning', accent: '#b462e6', note: 'Choosing the next bite' },
   { id: 'tasting', label: 'Tasting', accent: '#e86f4c', note: 'Trying it right now' },
   { id: 'favorite', label: 'Favorite', accent: '#239e7a', note: 'A confirmed keeper' },
 ] as const;
@@ -36,7 +35,6 @@ export const initialBoardState: BoardState = {
   laneByUser: {},
   orderByLane: {
     curious: [],
-    planning: [],
     tasting: [],
     favorite: [],
   },

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addPreference, initialBoardState, moveUser } from './domain';
+import { addPreference, initialBoardState, lanes, moveUser } from './domain';
 
 describe('board domain', () => {
+  it('offers the three tasting-journey lanes', () => {
+    expect(lanes.map((lane) => lane.id)).toEqual(['curious', 'tasting', 'favorite']);
+    expect(Object.keys(initialBoardState.orderByLane)).toEqual(['curious', 'tasting', 'favorite']);
+  });
+
   it('moves a user between lanes without duplicating them', () => {
     const curious = moveUser(initialBoardState, 'maya', 'curious');
     const tasting = moveUser(curious, 'maya', 'tasting');
