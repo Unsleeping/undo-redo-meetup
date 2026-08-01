@@ -83,7 +83,8 @@ button:focus-visible { outline: 3px solid rgba(95, 114, 255, .35); outline-offse
 .user-identity strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
 .user-identity small { margin-top: 2px; color: #989185; font-size: 8px; }
 .accordion-button { display: flex; align-items: center; gap: 4px; padding: 4px 5px; border: 0; border-radius: 6px; background: #f3f0e8; color: #70695e; font: 500 8px 'DM Mono', monospace; cursor: pointer; }
-.chevron { display: inline-block; font-size: 12px; transition: transform .15s; }
+.chevron { display: block; width: 12px; height: 12px; flex: none; transform-origin: center; transition: transform .15s; }
+.chevron path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .chevron--open { transform: rotate(180deg); }
 .preferences-panel { padding: 9px; border-top: 1px solid #eeeae2; background: #fcfbf8; }
 .preferences-title { min-height: 17px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; font-size: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
