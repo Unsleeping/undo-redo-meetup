@@ -60,7 +60,7 @@ button:focus-visible { outline: 3px solid rgba(95, 114, 255, .35); outline-offse
 .board-area { min-width: 0; padding: 18px; background: #eae6dc; border-radius: 8px; overflow: hidden; }
 .board-heading { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 15px; }
 .board-heading p:last-child { color: #7d766b; font: 500 10px 'DM Mono', monospace; }
-.board-grid { display: grid; grid-template-columns: repeat(4, minmax(158px, 1fr)); gap: 9px; align-items: start; }
+.board-grid { display: grid; grid-template-columns: repeat(3, minmax(158px, 1fr)); gap: 9px; align-items: start; }
 .lane { min-height: calc(100vh - 184px); padding: 8px; border: 1px solid #d8d2c6; border-radius: 11px; background: rgba(251,250,246,.62); transition: background .18s, border-color .18s; }
 .lane.is-over { background: #fff; border-color: #b7afa0; }
 .lane__header { --lane: #777; display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 5px 11px; }
