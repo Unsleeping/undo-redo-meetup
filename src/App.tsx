@@ -61,13 +61,14 @@ type UserCardProps = {
   user: User;
   foods: Food[];
   preferenceIds: string[];
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   onHydrate: (userId: string, foodIds: string[]) => void;
   onAddFood: (userId: string, foodId: string) => Promise<void>;
   onRemoveFood: (userId: string, foodId: string) => void;
 };
 
-function UserCard({ user, foods, preferenceIds, onHydrate, onAddFood, onRemoveFood }: UserCardProps) {
-  const [expanded, setExpanded] = useState(false);
+function UserCard({ user, foods, preferenceIds, expanded, onExpandedChange, onHydrate, onAddFood, onRemoveFood }: UserCardProps) {
   const [optimisticPreferenceIds, addOptimisticFoodId] = useOptimistic<string[], string>(
     preferenceIds,
     (current, foodId) => [...current, foodId],
@@ -106,9 +107,11 @@ function UserCard({ user, foods, preferenceIds, onHydrate, onAddFood, onRemoveFo
           <strong>{user.name}</strong>
           <small>{user.role}</small>
         </span>
-        <button className="accordion-button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded}>
+        <button className="accordion-button" onClick={() => onExpandedChange(!expanded)} aria-expanded={expanded}>
           <span>{visiblePreferenceIds.length}</span>
-          <span className={expanded ? 'chevron chevron--open' : 'chevron'}>⌄</span>
+          <svg className={expanded ? 'chevron chevron--open' : 'chevron'} viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M2.5 4.25 6 7.75l3.5-3.5" />
+          </svg>
         </button>
       </header>
 
@@ -166,6 +169,7 @@ export function App() {
   const usersQuery = useQuery({ queryKey: ['users'], queryFn: fetchUsers });
   const foodsQuery = useQuery({ queryKey: ['foods'], queryFn: fetchFoods });
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
+  const [expandedUserIds, setExpandedUserIds] = useState<Set<string>>(() => new Set());
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor),
@@ -176,6 +180,15 @@ export function App() {
     [usersQuery.data],
   );
   const unassignedUsers = (usersQuery.data ?? []).filter((user) => !controller.state.laneByUser[user.id]);
+
+  const setUserExpanded = (userId: string, expanded: boolean) => {
+    setExpandedUserIds((current) => {
+      const next = new Set(current);
+      if (expanded) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+  };
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveUserId(String(event.active.data.current?.userId ?? ''));
@@ -260,6 +273,8 @@ export function App() {
                           user={user}
                           foods={foods}
                           preferenceIds={controller.state.preferencesByUser[user.id] ?? []}
+                          expanded={expandedUserIds.has(user.id)}
+                          onExpandedChange={(expanded) => setUserExpanded(user.id, expanded)}
                           onHydrate={controller.hydrate}
                           onAddFood={controller.addFood}
                           onRemoveFood={controller.removeFood}
