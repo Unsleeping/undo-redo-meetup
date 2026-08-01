@@ -41,7 +41,7 @@ Speaker notes: Open with “What does Ctrl+Z reverse? The last state change? The
 
 ### Slide 2 — Meet Palate Board
 
-Visual: screenshot or faithful schematic of a user sidebar and four board lanes: Curious, Planning, Tasting, Favorite. A user card has a collapsed food-preference accordion.
+Visual: screenshot or faithful schematic of a user sidebar and three board lanes: Curious, Tasting, Favorite. A user card has a collapsed food-preference accordion.
 
 Small labels: drag-and-drop; TanStack Query; React 19 optimistic action; simulated 420–2,300 ms latency.
 
