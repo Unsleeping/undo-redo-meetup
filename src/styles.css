@@ -25,10 +25,7 @@ button:focus-visible { outline: 3px solid rgba(95, 114, 255, .35); outline-offse
   border-radius: 16px 16px 6px 6px;
   box-shadow: 0 14px 36px rgba(34, 28, 17, .12);
 }
-.brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #4a453a; border-radius: 12px; font-weight: 800; letter-spacing: -.04em; background: #27231b; }
 .eyebrow { margin: 0 0 4px; color: #827c70; text-transform: uppercase; font: 500 10px/1.2 'DM Mono', monospace; letter-spacing: .12em; }
-.topbar .eyebrow { color: #aaa294; }
-.topbar h1 { margin: 0; font-size: 21px; letter-spacing: -.04em; }
 .stage-badge { margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #3d392f; border-radius: 999px; color: #d7d2c7; font: 500 11px 'DM Mono', monospace; }
 .stage-badge span { width: 7px; height: 7px; border-radius: 50%; background: #e86f4c; box-shadow: 0 0 0 4px rgba(232, 111, 76, .15); }
 .history-actions { display: flex; gap: 6px; margin-left: 12px; }

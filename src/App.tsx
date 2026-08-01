@@ -206,11 +206,6 @@ export function App() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <div className="brand-mark">PB</div>
-        <div>
-          <p className="eyebrow">Interactive architecture lab</p>
-          <h1>Palate Board</h1>
-        </div>
         <div className="stage-badge"><span />{controller.debug.strategy}</div>
         <div className="history-actions">
           <button onClick={controller.undo} disabled={!controller.canUndo} aria-label="Undo">↶ <span>Undo</span></button>
