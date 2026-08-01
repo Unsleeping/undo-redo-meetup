@@ -38,7 +38,7 @@ describe('transactional forward-event history', () => {
     store = beginTransaction(store, 'tx-a', 'A');
     store = beginTransaction(store, 'tx-b', 'B');
     store = stageEvent(store, BoardEvents.userMoved.create({
-      id: 'evt-b', title: 'move B', transactionId: 'tx-b', snapshot: { userId: 'omar', target: 'planning' },
+      id: 'evt-b', title: 'move B', transactionId: 'tx-b', snapshot: { userId: 'omar', target: 'tasting' },
     }));
     store = commitTransaction(store, 'tx-b');
     store = stageEvent(store, BoardEvents.userMoved.create({
@@ -47,7 +47,7 @@ describe('transactional forward-event history', () => {
     store = commitTransaction(store, 'tx-a');
 
     expect(store.history.map((entry) => entry.transactionId)).toEqual(['tx-a', 'tx-b']);
-    expect(store.present.laneByUser).toMatchObject({ maya: 'curious', omar: 'planning' });
+    expect(store.present.laneByUser).toMatchObject({ maya: 'curious', omar: 'tasting' });
   });
 
   it('folds overflow into a rolling checkpoint', () => {
